@@ -33,7 +33,7 @@ JDK 25 e `mvn -B -s .mvn/settings.xml verify`. Ele usa `github.actor` e
 Na pasta guarda-chuva, subir PostgreSQL, Kafka e Keycloak:
 
 ```bash
-docker compose -f mercatus-platform/compose/docker-compose.yml --profile core --profile events --profile security up -d --wait
+docker compose -f mercatus-platform/compose/docker-compose.yml --profile core --profile events --profile security up -d
 ```
 
 O script de initdb do platform cria o database `inventory` em volumes novos.
@@ -184,7 +184,7 @@ Para obter um token de operador no Keycloak local:
 
 ```bash
 TOKEN=$(curl -s http://localhost:8180/realms/mercatus/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=mercatus-cli -d username=operator -d password=operator \
+  -d grant_type=password -d client_id=mercatus-dev-tools -d username=operator -d password=operator \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
 ```
 
