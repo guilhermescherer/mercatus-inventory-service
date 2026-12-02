@@ -79,7 +79,16 @@ class InventorySecurityIT {
                 Arguments.of("malformed", TestTokens.malformed()),
                 Arguments.of("unknown signing key", TestTokens.signedByUnknownKey()),
                 Arguments.of("expired", TestTokens.expired()),
-                Arguments.of("wrong issuer", TestTokens.wrongIssuer()));
+                Arguments.of("wrong issuer", TestTokens.wrongIssuer()),
+                Arguments.of("no audience", TestTokens.withoutAudience()),
+                Arguments.of("audience of another service", TestTokens.withAudience("catalog-service")));
+    }
+
+    @Test
+    void tokenIssuedForSeveralServicesIncludingThisOneIsAccepted() {
+        String token = TestTokens.withAudience("api-gateway", TestTokens.AUDIENCE, "catalog-service");
+
+        assertThat(call(HttpMethod.GET, "/stock/UNKNOWN-SKU", token).status()).isEqualTo(404);
     }
 
     @Test

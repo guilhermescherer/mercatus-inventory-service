@@ -63,6 +63,7 @@ Os testes de integração usam containers próprios de PostgreSQL 17.
 | `INVENTORY_DB_PASSWORD` | `mercatus` |
 | `SERVER_PORT` | `8080` (usar porta própria ao executar vários serviços) |
 | `MERCATUS_ISSUER_URI` | `http://localhost:8180/realms/mercatus` (issuer dos tokens JWT) |
+| `MERCATUS_AUDIENCE` | `inventory-service` (valor que o claim `aud` do token precisa conter) |
 | `inventory.reservation.ttl` | `PT30M` |
 | `inventory.reservation.expiry-interval-ms` | `60000` |
 | `inventory.reservation.expiry-batch-size` | `100` |
@@ -170,8 +171,10 @@ Todas as rotas da API acima exigem `Authorization: Bearer <token>` com o papel
 
 O token é um JWT do realm `mercatus` do Keycloak: o serviço confere assinatura
 (chaves públicas do realm, obtidas em `<issuer>/protocol/openid-connect/certs` e
-mantidas em cache), issuer e validade, e lê os papéis de `realm_access.roles`.
-Sem token ou com token inválido, expirado ou de outro issuer, a resposta é `401`
+mantidas em cache), issuer, validade e audience (o claim `aud` precisa conter
+`inventory-service`; um token emitido só para outro serviço recebe `401`), e lê os
+papéis de `realm_access.roles`.
+Sem token ou com token inválido, expirado, de outro issuer ou emitido para outro serviço, a resposta é `401`
 com `WWW-Authenticate: Bearer`; papel sem permissão recebe `403`; se o token não
 puder ser verificado porque as chaves do Keycloak estão inacessíveis, `503`.
 Todas em Problem Details e com `X-Correlation-Id`. O serviço inicia mesmo com o
@@ -251,11 +254,11 @@ arquitetura; `mvn verify` também executa os testes `*IT` com PostgreSQL real
 não exige que o Compose esteja iniciado.
 
 `InventorySecurityIT` cobre rotas públicas, ausência de token, token malformado,
-assinado por chave desconhecida, expirado e de outro issuer, `403` por papel,
+assinado por chave desconhecida, expirado, de outro issuer, sem audience e com a audience de outro serviço, `403` por papel,
 rotas sem regra e a matriz de papéis por endpoint;
 `InventoryIdentityProviderOutageIT`, o serviço com o Keycloak inacessível (`401`
 sem token, `503` com token). Os testes de integração não usam o Keycloak:
 `TestTokens` gera um par de chaves RSA em memória a cada execução, assina os JWTs
 e publica a chave pública num servidor HTTP local, no mesmo formato JWKS do
 Keycloak; o serviço é apontado para ele por `jwk-set-uri`, mantendo a validação
-de issuer. Nenhuma chave é versionada.
+de issuer e audience. Nenhuma chave é versionada.

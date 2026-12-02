@@ -31,6 +31,7 @@ public final class TestTokens {
     public static final String OPERATOR = "OPERATOR";
     public static final String ADMIN = "ADMIN";
     public static final String SERVICE = "SERVICE";
+    public static final String AUDIENCE = "inventory-service";
 
     private static final RSAKey KEY = generateKey();
     private static final RSAKey UNKNOWN_KEY = generateKey();
@@ -73,33 +74,42 @@ public final class TestTokens {
     }
 
     public static String withRoles(String... roles) {
-        return sign(KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), roles));
+        return sign(KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), List.of(AUDIENCE), roles));
+    }
+
+    public static String withAudience(String... audiences) {
+        return sign(KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), List.of(audiences), OPERATOR));
+    }
+
+    public static String withoutAudience() {
+        return sign(KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), List.of(), OPERATOR));
     }
 
     public static String expired() {
-        return sign(KEY, claims(ISSUER, Instant.now().minus(Duration.ofMinutes(5)), ADMIN, OPERATOR));
+        return sign(KEY, claims(ISSUER, Instant.now().minus(Duration.ofMinutes(5)), List.of(AUDIENCE), ADMIN, OPERATOR));
     }
 
     public static String wrongIssuer() {
         return sign(KEY, claims("https://other-issuer.test/realms/mercatus",
-                Instant.now().plus(Duration.ofHours(1)), ADMIN, OPERATOR));
+                Instant.now().plus(Duration.ofHours(1)), List.of(AUDIENCE), ADMIN, OPERATOR));
     }
 
     public static String signedByUnknownKey() {
-        return sign(UNKNOWN_KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), ADMIN, OPERATOR));
+        return sign(UNKNOWN_KEY, claims(ISSUER, Instant.now().plus(Duration.ofHours(1)), List.of(AUDIENCE), ADMIN, OPERATOR));
     }
 
     public static String malformed() {
         return "not-a-jwt";
     }
 
-    private static JWTClaimsSet claims(String issuer, Instant expiresAt, String... roles) {
+    private static JWTClaimsSet claims(String issuer, Instant expiresAt, List<String> audiences, String... roles) {
         Instant issuedAt = expiresAt.isAfter(Instant.now())
                 ? Instant.now().minus(Duration.ofMinutes(1))
                 : expiresAt.minus(Duration.ofMinutes(10));
         return new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .subject(UUID.randomUUID().toString())
+                .audience(audiences)
                 .issueTime(Date.from(issuedAt))
                 .notBeforeTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
