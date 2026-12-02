@@ -30,18 +30,7 @@ O workflow `.github/workflows/ci.yml` executa em pushes e PRs para `main`, com
 JDK 25 e `mvn -B -s .mvn/settings.xml verify`. Ele usa `github.actor` e
 `GITHUB_TOKEN` com `packages: read`.
 
-Na pasta guarda-chuva, subir PostgreSQL, Kafka e Keycloak:
-
-```bash
-docker compose -f mercatus-platform/compose/docker-compose.yml --profile core --profile events --profile security up -d
-```
-
-O script de initdb do platform cria o database `inventory` em volumes novos.
-Se o volume já existia antes desse database ser incluído, criar o database no
-PostgreSQL existente antes de iniciar o serviço, preservando os demais bancos.
-O [README do Platform](../mercatus-platform/README.md) contém os comandos para
-conferir e criar databases ausentes e configurar o Compose. Aguarde o PostgreSQL
-ficar saudável antes de iniciar a aplicação.
+Precisa de um PostgreSQL 17 com o database `inventory` (padrão `localhost:5432`, usuário e senha `mercatus`), de um Kafka com os tópicos da saga (padrão `localhost:9092`) e do Keycloak com o realm `mercatus` (padrão `http://localhost:8180`). As definições do database, dos tópicos, do realm e dos clientes estão no [Platform](../mercatus-platform/README.md).
 
 Dentro deste repositório:
 
@@ -183,15 +172,7 @@ Keycloak fora do ar.
 Os comandos e eventos Kafka da saga não passam por essa verificação: a
 segurança se aplica à API HTTP.
 
-Para obter um token de operador no Keycloak local:
-
-```bash
-TOKEN=$(curl -s http://localhost:8180/realms/mercatus/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=mercatus-dev-tools -d username=operator -d password=operator \
-  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
-```
-
-Os usuários de teste e os clientes do realm estão no [README do Platform](../mercatus-platform/README.md).
+Tokens de usuário saem do fluxo Authorization Code + PKCE do cliente público `mercatus-web`: o login é feito na página do Keycloak e o código devolvido é trocado pelo token. Os endpoints pedem o papel `OPERATOR`. O passo a passo, o cadastro de usuários, como dar papéis e os clientes do realm estão no [README do Platform](../mercatus-platform/README.md).
 
 ## Consistência e histórico
 
