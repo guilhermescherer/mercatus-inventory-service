@@ -8,9 +8,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.kafka.autoconfigure.DefaultKafkaProducerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.ProducerListener;
-import org.springframework.util.backoff.ExponentialBackOff;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
@@ -36,14 +37,18 @@ class MessagingConfig {
     }
 
     @Bean
-    DefaultErrorHandler kafkaErrorHandler() {
-        var backOff = new ExponentialBackOff(1_000, 2.0);
-        backOff.setMaxInterval(30_000);
+    DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> kafka) {
+        var deadLetters = new DeadLetterPublishingRecoverer(kafka);
 
-        var handler = new DefaultErrorHandler((record, error) -> log.error(
-                "Rejected message at {}-{}@{}: {}", record.topic(), record.partition(), record.offset(),
-                rootMessage(error)), backOff);
+        var handler = new DefaultErrorHandler((record, error) -> {
+            deadLetters.accept(record, error);
+            log.error("Message {}-{}@{} with key {} sent to dead letter topic after {} failure: {}",
+                    record.topic(), record.partition(), record.offset(), record.key(), ConsumerFailure.of(error),
+                    rootMessage(error));
+        }, ConsumerFailure.DEFECT.backOff());
+        handler.setBackOffFunction((record, error) -> ConsumerFailure.of(error).backOff());
         handler.addNotRetryableExceptions(ContractViolationException.class);
+        handler.setCommitRecovered(true);
 
         return handler;
     }

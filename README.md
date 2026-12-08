@@ -70,6 +70,18 @@ recebidas são registradas em `inbox_message` pelo `messageId`, para que uma
 repetição não tenha efeito. O serviço sobe mesmo sem Kafka. Para executar
 localmente com mensageria, suba também o perfil `events` do Platform.
 
+Quando uma mensagem recebida falha, o tratamento depende do tipo da falha. Contrato
+inválido (JSON quebrado, campo obrigatório ausente) vai direto para
+`inventory.commands.v1-dlt`. Falha de infraestrutura (banco indisponível, timeout, lock) é tentada
+de novo sem limite, com espera de 1 s dobrando até 30 s: a partição fica parada até a
+dependência voltar, e a ordem por pedido se mantém. Qualquer outra falha tem 3
+tentativas (esperas de 1 s e 2 s) e vai para `inventory.commands.v1-dlt`. A mensagem na DLT mantém
+chave, valor e partição, e traz nos headers `kafka_dlt-*` o tópico, a partição e o
+offset de origem e a exceção; o envio gera um log `ERROR` com esses dados. Para
+reprocessar, produza a mensagem de novo em `inventory.commands.v1` com a mesma chave; se ela já
+tiver sido aplicada, a inbox a ignora. Mensagem de tipo desconhecido é ignorada com
+log `WARN`.
+
 O Inventory consome o comando `ReserveInventory` do tópico `inventory.commands.v1`
 e responde em `inventory.events.v1` com `InventoryReserved` (`reservationId`,
 `expiresAt`) ou `InventoryReservationFailed` (`OUT_OF_STOCK`, inclusive para SKU sem
@@ -233,6 +245,11 @@ mvn verify
 arquitetura; `mvn verify` também executa os testes `*IT` com PostgreSQL real
 (e Kafka nos testes de mensageria). Testcontainers cria containers próprios e
 não exige que o Compose esteja iniciado.
+
+`CommandDeadLetterIT` cobre a falha no consumo: contrato inválido vai para a DLT sem nova
+tentativa, uma falha de dado vai depois de 3 tentativas, e um lock que impede o acesso
+ao banco segura a mensagem até ser liberado, sem DLT; nos dois primeiros casos a mensagem seguinte
+é processada.
 
 `InventorySecurityIT` cobre rotas públicas, ausência de token, token malformado,
 assinado por chave desconhecida, expirado, de outro issuer, sem audience e com a audience de outro serviço, `403` por papel,
