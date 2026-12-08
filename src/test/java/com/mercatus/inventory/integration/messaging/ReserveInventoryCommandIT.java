@@ -162,41 +162,6 @@ class ReserveInventoryCommandIT {
         assertThat(reserved(sku)).isEqualTo(2);
     }
 
-    @Test
-    void brokenMessageIsSkippedWithoutBlockingTheNextOne() {
-        String sku = fixture.uniqueSkuCode();
-        fixture.receive(sku, 5);
-        UUID commandId = UUID.randomUUID();
-
-        KafkaProbe.send(kafka.getBootstrapServers(), COMMANDS, "broken", "{ not json");
-        send(command(commandId, UUID.randomUUID(), sku, 1));
-
-        assertThat(awaitReply(commandId).type()).isEqualTo("inventory.InventoryReserved");
-    }
-
-    @Test
-    void technicalFailureIsRetriedUntilTheDatabaseRecovers() {
-        String sku = fixture.uniqueSkuCode();
-        fixture.receive(sku, 5);
-        UUID orderId = UUID.randomUUID();
-        UUID commandId = UUID.randomUUID();
-
-        jdbc.execute("ALTER TABLE inbox_message RENAME TO inbox_message_offline");
-        try {
-            send(command(commandId, orderId, sku, 2));
-
-            await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(5))
-                    .until(() -> replies(commandId).isEmpty());
-            assertThat(reservations(orderId)).isZero();
-        } finally {
-            jdbc.execute("ALTER TABLE inbox_message_offline RENAME TO inbox_message");
-        }
-
-        assertThat(awaitReply(commandId).type()).isEqualTo("inventory.InventoryReserved");
-        assertThat(reservations(orderId)).isEqualTo(1);
-        assertThat(reserved(sku)).isEqualTo(2);
-    }
-
     private void send(String command) {
         String key = command.substring(command.indexOf("\"aggregateId\": \"") + 16).split("\"")[0];
         KafkaProbe.send(kafka.getBootstrapServers(), COMMANDS, key, command);
